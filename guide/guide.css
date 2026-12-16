@@ -1,0 +1,98 @@
+.guide-tools,
+.guide-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+#header-guide {
+  margin-left: auto;
+}
+#receipt-guide .guide-tools {
+  margin-top: 0.65rem;
+}
+.guide-tools button:first-child {
+  background: #e7f3ed;
+  color: #064e3c;
+}
+.guide-tools button:first-child:hover {
+  background: #cce9da;
+}
+.guide-tools button:first-child:active {
+  background: #addbc5;
+}
+.guide-tools button:first-child:disabled {
+  opacity: 1;
+  color: #53665f;
+  background: #eff2ee;
+}
+.guide-footer {
+  max-width: 1120px;
+  width: 92%;
+  margin: 1rem auto;
+  text-align: right;
+}
+.guide-footer a {
+  color: #14543d;
+  font-size: 0.86rem;
+  padding: 0.6rem;
+}
+@media (max-width: 780px) {
+  #header-guide {
+    margin: 0;
+  }
+  .guide-tools button {
+    font-size: 0.85rem;
+  }
+}
+.guide-tools button,
+.guide-card button {
+  margin: 0;
+  width: auto;
+  font-size: 0.92rem;
+  padding: 0.55rem 0.8rem;
+  min-height: 44px;
+}
+.guide-card {
+  background: white;
+  color: #152d2a;
+  padding: 1.1rem;
+  border-radius: 1rem;
+  box-shadow: 0 10px 48px #102e2930;
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.guide-card h2 {
+  margin: 0.55rem 0;
+  font-size: 1.25rem;
+}
+.guide-card p {
+  margin: 0.5rem 0 1rem;
+  font-size: 1rem;
+  color: #304e45;
+}
+.guide-actions {
+  justify-content: space-between;
+}
+[data-tourkit='card-wrap'] {
+  width: min(360px, calc(100vw - 24px)) !important;
+  max-width: calc(100vw - 24px) !important;
+}
+[data-tourkit='card-wrap']:not([data-tourkit-placement='center']) {
+  left: var(--left) !important;
+  top: var(--top) !important;
+}
+.guide-error {
+  z-index: 2300;
+}
+@media print {
+  #header-guide,
+  #receipt-guide,
+  .guide-footer,
+  [data-tourkit] {
+    display: none !important;
+  }
+}

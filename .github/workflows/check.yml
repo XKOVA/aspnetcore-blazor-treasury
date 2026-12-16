@@ -1,0 +1,72 @@
+name: Public checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.405
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22.23.4
+          package-manager-cache: false
+      - name: Export an independent source tree
+        shell: pwsh
+        run: |
+          git archive --format=zip HEAD -o "$env:RUNNER_TEMP/starter.zip"
+          Expand-Archive -LiteralPath "$env:RUNNER_TEMP/starter.zip" -DestinationPath "$env:RUNNER_TEMP/starter"
+      - name: Verify locked packages and sources
+        shell: pwsh
+        run: |
+          Set-Location "$env:RUNNER_TEMP/starter"
+          $PSNativeCommandUseErrorActionPreference = $true
+          npm ci --ignore-scripts
+          npm run build
+          dotnet restore tests --locked-mode --source https://api.nuget.org/v3/index.json
+          dotnet build tests --no-restore
+          dotnet format whitespace src --verify-no-changes --no-restore
+          dotnet format whitespace tests --verify-no-changes --no-restore
+          node scripts/check.mjs --signatures
+          npm audit --audit-level=high
+          dotnet publish src --no-restore -c Release -o "$env:RUNNER_TEMP/app"
+          node scripts/check-publish.mjs "$env:RUNNER_TEMP/app"
+      - name: Test on isolated SQL Server LocalDB
+        shell: powershell
+        run: |
+          Set-Location "$env:RUNNER_TEMP/starter"
+          $instance = "starter" + [Guid]::NewGuid().ToString("N")
+          SqlLocalDB.exe create $instance -s
+          if ($LASTEXITCODE -ne 0) { throw "LocalDB creation failed" }
+          try {
+            $server = "Server=(localdb)\$instance;Integrated Security=true;Pooling=false;TrustServerCertificate=true"
+            $db = New-Object System.Data.SqlClient.SqlConnection "$server;Initial Catalog=master"
+            try {
+              $db.Open()
+              $command = $db.CreateCommand()
+              $command.CommandText = "CREATE DATABASE [treasury_tests]"
+              $command.ExecuteNonQuery()
+            } finally { $db.Dispose() }
+            $env:TREASURY_TEST_SQLSERVER = "$server;Initial Catalog=treasury_tests"
+            dotnet run --project tests --no-build
+            if ($LASTEXITCODE -ne 0) { throw "Tests failed" }
+          } finally {
+            SqlLocalDB.exe stop $instance
+            SqlLocalDB.exe delete $instance
+          }
+      - name: Run browser checks
+        shell: pwsh
+        run: |
+          Set-Location "$env:RUNNER_TEMP/starter"
+          $PSNativeCommandUseErrorActionPreference = $true
+          npx --no-install playwright install chromium
+          npm test

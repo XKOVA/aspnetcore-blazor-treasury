@@ -1,0 +1,107 @@
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+<header><a class="brand" href="/"><span class="mark" aria-hidden="true">✳</span> XKOVA <span class="divider">/</span> Team Treasury</a>
+<span class="badge">Synthetic Preview</span>
+@if(view?.Actor!=null){<nav><button data-tour-id="logout" class="quiet" disabled="@busy" @onclick='()=>Send("logout")'>Sign Out</button></nav>}
+  <div id="header-guide"></div>
+</header>
+<main aria-busy="@(busy ? "true" : "false")" data-chapter="@Chapter()">
+@if(view?.Actor==null)
+{
+  <section class="welcome"><div class="eyebrow">@Journey.Label</div>
+    <h1>@Journey.Title</h1><p>@Journey.Intro</p>
+    <button data-tour-id="login" disabled="@(busy || view==null)" @onclick='()=>Send("login")'>Start Preview</button>
+    <small>Fictional accounts, simulated signatures and test assets.</small>
+  </section>
+  <aside class="sample"><div class="eyebrow">Approval Policy</div>
+    <div class="avatars"><span>A</span>······+······<span>B</span></div>
+    <div class="big">2 of 2</div><p>Both owners must approve the same operation before it can proceed.</p></aside>
+}
+else
+{
+  <section class="workspace">
+    <div class="line"><h1>@view.Heading</h1><button class="quiet" disabled="@busy" @onclick='()=>Send(null)'>Refresh</button></div>
+    <div class="balance"><div class="eyebrow">@view.Status</div><div class="big">@view.Amount <small>@view.Symbol</small></div>
+      <p>@view.Summary</p>
+    </div>
+    <div class="line"><strong>@view.Actor</strong><span>@view.Approvals of 2 approvals</span></div>
+    @if(view.Pending!=null)
+    {
+      <dl><dt>Review</dt><dd>@view.Pending</dd><dt>Safe nonce</dt><dd>@view.Nonce</dd><dt>Approved by</dt><dd>@view.Owners</dd></dl>
+    }
+    @if(view.EnterAmount)
+    {
+      <label for="amount">Amount</label><input type="text" inputmode="decimal" id="amount" maxlength="70" @bind="amount"/>
+    }
+    <p>@view.Hint</p>
+    <div class="actions">
+      @foreach(var step in view.Actions){
+        <button class="@(step.Secondary?"secondary":"primary")" disabled="@busy" data-tour-id="@step.Id" @onclick="()=>Send(step.Id)">@step.Text</button>
+      }
+      @if(view.Receipt!=null){<button class="secondary" data-tour-id="receipt" @onclick="Open">View Receipt</button>}
+    </div>
+  </section>
+  <aside><div class="eyebrow">Current Identity</div><h2>@view.Actor</h2>
+    <p>Switch between fictional participants. Each step checks who can act and which approval is missing.</p>
+    <label for="actor">Preview role</label>
+    <select id="actor" value="@view.Actor" disabled="@busy" @onchange='e=>Send("switch",e.Value?.ToString())'>
+      @foreach(var actor in Journey.Actors){<option value="@actor">@actor</option>}
+    </select>
+    <details><summary>Safe Queue</summary><p>@view.Queue</p></details>
+    <details><summary>Why Separate Approval?</summary><p>@Journey.Teaching</p></details>
+  </aside>
+}
+</main>
+<dialog id="receipt" aria-labelledby="title">
+  <h2 id="title">Confirmation Receipt</h2><p>@view?.Receipt</p>
+  <small>Synthetic preview only</small><button data-tour-id="close" @onclick="Close">Close</button>
+  <div id="receipt-guide"></div>
+</dialog>
+@if(error!=null || message!=null){
+  <div class="toast" role="@(error==null?"status":"alert")"><span>@(error??message)</span><button class="quiet" @onclick="Dismiss">Dismiss</button></div>
+}
+@code {
+    private string? Chapter()
+    {
+        if (view == null) return null;
+        if (view.Actor == null) return "login";
+        if (view.Status == "Confirmed") return "receipt";
+        var action = view.Actions.FirstOrDefault(step => !step.Secondary);
+        if (action != null) return action.Id;
+        if (view.Status == "Proposed") return view.Owners.Contains("Owner A") ? "ownerB" : "ownerA";
+        return "operator";
+    }
+
+    private sealed record Response(View? View,string? Error);
+    private IJSObjectReference? module;
+    private View? view;
+    private bool busy;
+    private string amount=Journey.DefaultAmount;
+    private string? error,message;
+    protected override async Task OnAfterRenderAsync(bool first)
+    {
+        if(!first)return;
+        module=await JS.InvokeAsync<IJSObjectReference>("import","./wallet.js");
+        await Send(null); StateHasChanged();
+    }
+    private async Task Open()=>await module!.InvokeVoidAsync("showReceipt");
+    private async Task Close()=>await module!.InvokeVoidAsync("closeReceipt");
+    private void Dismiss()=>error=message=null;
+    private async Task Send(string? action,string? actor=null)
+    {
+        if(module==null || busy)return;
+        busy=true; Dismiss();
+        try
+        {
+            var input=action==null?null:new Command(action,view!.Version,actor,amount);
+            var result=await module.InvokeAsync<Response>("request",new object?[]{input});
+            if(result.Error!=null){error=result.Error;return;}
+            if(view?.Actor!=result.View?.Actor)amount=Journey.DefaultAmount;
+            view=result.View;
+            if(action!=null && action is not ("login" or "switch" or "logout"))message=view?.Status;
+        }
+        catch(JSException){error="Outcome unknown. Refresh the workspace before continuing.";}
+        finally{busy=false;}
+    }
+    public async ValueTask DisposeAsync(){if(module!=null)try{await module.DisposeAsync();}catch(JSDisconnectedException){}}
+}

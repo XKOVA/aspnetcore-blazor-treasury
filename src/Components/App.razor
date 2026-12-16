@@ -1,0 +1,20 @@
+@page "/"
+@inject Treasury.Infrastructure.WalletMode Mode
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <base href="/" />
+    <title>Treasury · XKOVA</title>
+    <link rel="stylesheet" href="@Assets["wallet.css"]" />
+    @if(!Mode.Sandbox){ <link rel="stylesheet" href="@Assets["guide.css"]" /> }
+</head>
+<body>
+    @if(!Mode.Sandbox){ <div id="preview-guide"></div> }
+    @if(Mode.Sandbox){ <Sandbox @rendermode="InteractiveServer" /> }
+    else { <Preview @rendermode="InteractiveServer" /> }
+    <script src="@Assets["_framework/blazor.web.js"]"></script>
+    @if(!Mode.Sandbox){ <footer class="guide-footer"><a href="/guide-notices.txt" target="_blank" rel="noopener">Tour Licenses</a></footer> <script type="module" src="@Assets["guide.js"]"></script> }
+</body>
+</html>

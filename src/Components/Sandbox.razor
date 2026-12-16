@@ -1,0 +1,65 @@
+@using Treasury.Infrastructure
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+<header>
+<a class="brand" href="/"><span class="mark" aria-hidden="true">✳</span> XKOVA / Team Treasury</a>
+<span class="badge">Workforce Sandbox</span>
+@if(view!=null){<button class="quiet" disabled="@busy" @onclick='()=>Send("logout")'>Sign Out</button>}
+</header>
+<main aria-busy="@busy">
+@if(view==null){
+  <section class="welcome"><h1>Team Treasury</h1><p>Open your institution’s test workspace with your staff identity.</p>
+    <button disabled="@(!ready||busy)" @onclick='()=>Send("login")'>Sign In With Microsoft Entra ID</button></section>
+}else{
+  <section class="workspace">
+    <div class="line"><h1>@view.Phase</h1><button class="quiet" disabled="@busy" @onclick='()=>Send(null)'>Refresh</button></div>
+    @if(view.Review!=null){<h2>Action Review</h2><code>@view.Review</code>}
+    @if(view.Message!=null){<p role="status">@view.Message</p>}
+    @if(view.Resource!=null){<code>@view.Resource</code>}
+    @if(view.Phase=="Ready"){
+      <label for="reference">Existing operation or transfer ID</label><input id="reference" maxlength="80" @bind="reference"/>
+      <label for="target">Sandbox recipient address</label><input id="target" maxlength="42" @bind="target"/>
+      <label for="amount">Amount</label><input id="amount" inputmode="decimal" maxlength="85" @bind="amount"/>
+    }
+    <div class="actions">
+    @foreach(var step in view.Actions){
+      <button disabled="@busy" class="@(step.Secondary?"secondary":"primary")" @onclick="()=>Send(step.Id)">@step.Text</button>
+    }
+    </div>
+  </section>
+  <aside><h2>Current Scope</h2><code>@view.Staff</code><p>@string.Join(", ",view.Roles)</p>
+  @foreach(var entry in view.Items){<code>@entry</code>}
+  <details><summary>Signing and Settlement</summary><p>Each signer uses a separate staff session. Confirm the amount, address, nonce and digest on the hosted page. Refresh the resource to check settlement.</p></details></aside>
+}
+</main>
+@if(error!=null){<div class="toast" role="alert"><span>@error</span><button class="quiet" @onclick="()=>error=null">Dismiss</button></div>}
+@code {
+    private sealed record Response(StaffView? View,string? Error,bool Navigating);
+    private StaffView? view;
+    private IJSObjectReference? module;
+    private bool ready,busy;
+    private string? error;
+    private string amount="",target="",reference="";
+    protected override async Task OnAfterRenderAsync(bool first){
+        if(!first)return;
+        module=await JS.InvokeAsync<IJSObjectReference>("import","./wallet.js");
+        await Send(null);StateHasChanged();
+    }
+    private async Task Send(string? action)
+    {
+        if(module==null || busy)return;
+        busy=true;error=null;
+        try
+        {
+            var input=action==null?null:new Command(action,view?.Version??"",null,amount,target,reference);
+            var response=await module.InvokeAsync<Response>("request",new object?[]{input});
+            if(response.Navigating)return;
+            if(response.Error!=null){error=response.Error;return;}
+            if(view?.Staff!=response.View?.Staff)amount=target=reference="";
+            view=response.View;ready=true;
+        }
+        catch(JSException){error="Refresh and check the recorded outcome before continuing.";}
+        finally{busy=false;}
+    }
+    public async ValueTask DisposeAsync(){if(module!=null)try{await module.DisposeAsync();}catch(JSDisconnectedException){}}
+}

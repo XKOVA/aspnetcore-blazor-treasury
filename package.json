@@ -1,0 +1,18 @@
+{
+  "name": "treasury-browser-tests",
+  "private": true,
+  "scripts": {
+    "test": "playwright test && playwright test --config=playwright.guide.mjs",
+    "build": "node scripts/guide.mjs"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.65.2",
+    "esbuild": "0.28.2"
+  },
+  "dependencies": {
+    "@tourkit/react": "0.2.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  }
+}
